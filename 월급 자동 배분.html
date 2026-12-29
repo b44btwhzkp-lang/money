@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>월급 자동 배분</title>
+<meta name="claude:search" content="월 수입과 지출을 넣으면 남는 돈을 저축, 투자, 비상금으로 나눠 주는 가계부 계산기. 어두운 카드 화면이며 배분 비중을 바꿀 수 있다.">
+<style>
+:root{box-sizing:border-box;color-scheme:dark;--bg:#121212;--card:#1f1f1f;--line:#333;--text:#fff;--mute:#a5a5a5;--red:#e09a9a;--gold:#e8d06a;--blue:#9fd3ea;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+*{box-sizing:inherit}
+body{margin:0;background:var(--bg);color:var(--text);font-family:-apple-system,"Apple SD Gothic Neo","Noto Sans KR",sans-serif}
+main{max-width:460px;margin:0 auto;padding:16px}
+section{background:var(--card);border-radius:22px;padding:8px 20px;margin-bottom:16px}
+h1,h2{font-size:16px;font-weight:500;color:var(--mute);margin:16px 0 4px}
+.row{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:18px 0;border-bottom:1px solid var(--line)}
+.row:last-child{border:0}
+.row span{color:var(--mute)}
+.row b{font-size:21px;font-variant-numeric:tabular-nums;white-space:nowrap}
+small{font-size:12px}
+input{font:inherit;background:#2b2b2b;color:var(--text);border:1px solid var(--line);border-radius:8px;padding:8px;min-width:0}
+input.num{width:130px;text-align:right}
+input.name{flex:1}
+input.w{width:70px;text-align:right}
+button{font:inherit;background:none;color:var(--blue);border:0;padding:8px;cursor:pointer}
+</style>
+</head>
+<body>
+<main>
+<section>
+<h1>📐 자동 배분 결과</h1>
+<div class="row"><span>월 수입</span><b id="rIn"></b></div>
+<div class="row"><span>총 지출</span><b id="rOut" style="color:var(--red)"></b></div>
+<div class="row"><span>잔여 소득 <small>(이 돈을 굴려요)</small></span><b id="rLeft"></b></div>
+<div class="row"><span>🏦 저축 (잔여 <i id="p0"></i>%)</span><b id="a0" style="color:var(--gold)"></b></div>
+<div class="row"><span>📈 투자 (잔여 <i id="p1"></i>%)</span><b id="a1" style="color:var(--blue)"></b></div>
+<div class="row"><span>🚨 비상금 (잔여 <i id="p2"></i>%)</span><b id="a2"></b></div>
+</section>
+<section>
+<h2>수입</h2>
+<div class="row"><span>월 수입</span><input class="num" id="income" inputmode="numeric"></div>
+<h2>지출</h2>
+<div id="list"></div>
+<button id="add">+ 지출 항목 추가</button>
+<h2>따로 빼 두는 돈</h2>
+<div class="row"><span>고정 저축 등</span><input class="num" id="fixed" inputmode="numeric"></div>
+<h2>배분 비중 <small>(합이 100이 아니어도 비율대로 나눠요)</small></h2>
+<div class="row"><span>저축</span><input class="w" id="w0" inputmode="numeric"></div>
+<div class="row"><span>투자</span><input class="w" id="w1" inputmode="numeric"></div>
+<div class="row"><span>비상금</span><input class="w" id="w2" inputmode="numeric"></div>
+</section>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+let s={income:2600000,fixed:700000,w:[51,35,19],items:[["월세",500000],["통신비",65000],["생활비",200000]]};
+try{const v=JSON.parse(localStorage.getItem("split"));if(v&&v.items)s=v}catch(e){}
+const n=t=>Number(String(t).replace(/\D/g,""))||0;
+const f=v=>v.toLocaleString("ko-KR");
+const won=v=>f(v)+"원";
+function calc(){
+  const out=s.items.reduce((a,x)=>a+x[1],0), left=s.income-out-s.fixed, base=Math.max(left,0), sum=s.w.reduce((a,b)=>a+b,0);
+  $("rIn").textContent=won(s.income);$("rOut").textContent=won(out);
+  $("rLeft").textContent=(left<0?"-":"")+won(Math.abs(left));
+  $("rLeft").style.color=left<0?"var(--red)":"";
+  let used=0;
+  s.w.forEach((w,i)=>{
+    const a=!sum?0:i<2?Math.min(Math.round(base*w/sum),base-used):base-used;
+    used+=a;$("a"+i).textContent=won(a);$("p"+i).textContent=sum?Math.round(w/sum*100):0;
+  });
+  try{localStorage.setItem("split",JSON.stringify(s))}catch(e){}
+}
+function money(el,v,set){el.value=f(v);el.oninput=()=>{const x=n(el.value);el.value=f(x);set(x);calc()}}
+function draw(){
+  $("list").textContent="";
+  s.items.forEach((it,i)=>{
+    const r=document.createElement("div");r.className="row";
+    r.innerHTML='<input class="name" aria-label="항목 이름"><input class="num" inputmode="numeric" aria-label="금액"><button aria-label="삭제">✕</button>';
+    const [a,b,c]=r.children;
+    a.value=it[0];a.oninput=()=>{it[0]=a.value;calc()};
+    money(b,it[1],x=>it[1]=x);
+    c.onclick=()=>{s.items.splice(i,1);draw();calc()};
+    $("list").append(r);
+  });
+}
+money($("income"),s.income,x=>s.income=x);
+money($("fixed"),s.fixed,x=>s.fixed=x);
+s.w.forEach((w,i)=>money($("w"+i),w,x=>s.w[i]=x));
+$("add").onclick=()=>{s.items.push(["새 항목",0]);draw();calc()};
+draw();calc();
+</script>
+</body>
+</html>
